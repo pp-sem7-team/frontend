@@ -7,12 +7,34 @@ interface DiffInputProps {
   disabled?: boolean;
 }
 
+function previewLines(rawDiff: string) {
+  let inHunk = false;
+  return rawDiff.split('\n').map(line => {
+    if (line.startsWith('diff --git ')) inHunk = false;
+    if (line.startsWith('@@')) {
+      inHunk = true;
+      return { line, color: 'text-accent' };
+    }
+    if (!inHunk && /^(diff --git |index |--- |\+\+\+ )/.test(line)) {
+      return { line, color: 'text-accent' };
+    }
+    if (line.startsWith('+')) {
+      return { line, color: 'bg-green-500/10 text-green-700 dark:text-green-300' };
+    }
+    if (line.startsWith('-')) {
+      return { line, color: 'bg-red-500/10 text-red-700 dark:text-red-300' };
+    }
+    return { line, color: '' };
+  });
+}
+
 export function DiffInput({
   onAnalyze,
   isAnalyzing = false,
   disabled = false,
 }: DiffInputProps) {
   const [rawDiff, setRawDiff] = useState('');
+  const preview = previewLines(rawDiff);
 
   const canAnalyze =
     rawDiff.trim().length > 0 &&
@@ -74,6 +96,21 @@ export function DiffInput({
             'disabled:cursor-not-allowed disabled:opacity-60',
           ].join(' ')}
         />
+
+        {rawDiff.trim() && (
+          <details className="mt-3">
+            <summary className="cursor-pointer text-sm text-text-secondary">
+              Предпросмотр Git diff
+            </summary>
+            <pre className="mt-2 max-h-80 overflow-auto rounded-lg border border-border bg-background p-4 text-xs leading-6 text-text-primary">
+              {preview.map(({ line, color }, index) => (
+                <span key={index} className={`block min-w-max ${color}`}>
+                  {line || '\u00a0'}
+                </span>
+              ))}
+            </pre>
+          </details>
+        )}
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
           <span className="text-xs text-text-muted">

@@ -123,6 +123,36 @@ async function fill(element: HTMLInputElement | HTMLTextAreaElement, value: stri
   });
 }
 
+test('failed analysis retries without a body, polls after 202 and reloads after 409', async t => {
+  let status: Change['analysis']['status'] = 'failed';
+  let attempts = 0;
+  let reads = 0;
+  await mount(t, (path, options) => {
+    if (path === '/branches/branch-a') return branch('branch-a');
+    if (path.endsWith('/pull-request')) return failure(404, 'no PR');
+    if (path.includes('/changes?')) return list([change(1, status)]);
+    if (path === '/changes/c1/analysis') {
+      assert.equal(options.method, 'POST');
+      assert.equal(options.body, undefined);
+      attempts += 1;
+      if (attempts === 1) return json(change(1, 'pending'), 202);
+      status = 'done';
+      return failure(409, 'analysis already completed');
+    }
+    assert.equal(path, '/changes/c1');
+    reads += 1;
+    return json(change(1, status));
+  });
+
+  await click(historyButton(1));
+  await click(button('Повторить анализ'));
+  assert.equal(reads, 2);
+  await click(button('Повторить анализ'));
+  assert.equal(reads, 3);
+  assert.equal(attempts, 2);
+  assert.ok(!container.textContent?.includes('Повторить анализ'));
+});
+
 test('history selection loads Change, survives pagination and adds a newly submitted diff', async t => {
   const items = Array.from({ length: 11 }, (_, index) => change(index + 1));
   const added = change(12, 'pending', queuedCommit);

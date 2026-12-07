@@ -26,7 +26,7 @@ function BranchContent({ branchId }: { branchId: string }) {
   const changes = useBranchChanges(branchId);
   const page = changes.changes.slice(changes.offset, changes.offset + historyPageSize);
   return (
-    <AppLayout responsive>
+    <AppLayout>
       <div className="flex min-h-screen min-w-0 flex-col">
         {/* Верхняя панель */}
         <header className="border-b border-border">
@@ -82,6 +82,15 @@ function BranchContent({ branchId }: { branchId: string }) {
               {changes.selected && !changes.detailLoading && (
                 <>
                   <AnalysisStatus change={changes.selected} />
+                  {changes.selected.analysis.status === 'failed' && (
+                    <Button
+                      disabled={changes.retryingAnalysis}
+                      onClick={() => changes.selected && void changes.retryAnalysis(changes.selected)}
+                    >
+                      {changes.retryingAnalysis ? 'Запускаем анализ…' : 'Повторить анализ'}
+                    </Button>
+                  )}
+                  <RequestState error={changes.analysisRetryError} />
                   <CommitResult key={changes.selected.id} change={changes.selected} onSaved={changes.saveCommit} />
                 </>
               )}
