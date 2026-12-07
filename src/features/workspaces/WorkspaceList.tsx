@@ -28,7 +28,7 @@ export function WorkspaceList({ workspaces }: WorkspaceListProps) {
   }
 
   return (
-    <div className="grid grid-cols-3 gap-5">
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
       {workspaces.map((workspace) => (
         <WorkspaceCard
           key={workspace.id}

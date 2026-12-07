@@ -15,6 +15,7 @@ export const resources = {
   changes: (branchId: string, offset: number, signal?: AbortSignal) => api.request<PaginatedResponse<Change>>(`/branches/${id(branchId)}/changes${page(offset)}`, { signal }),
   submitDiff: (branchId: string, rawDiff: string, signal?: AbortSignal) => api.request<Change>(`/branches/${id(branchId)}/changes`, { method: 'POST', body: { raw_diff: rawDiff }, signal }),
   change: (changeId: string, signal?: AbortSignal) => api.request<Change>(`/changes/${id(changeId)}`, { signal }),
+  retryAnalysis: (changeId: string, signal: AbortSignal) => api.request<Change>(`/changes/${id(changeId)}/analysis`, { method: 'POST', signal }),
   generateCommit: (changeId: string, signal: AbortSignal) => api.request<Commit>(commitPath(changeId), { method: 'POST', signal }),
   editCommit: (changeId: string, body: CommitEdit, signal: AbortSignal) => api.request<Commit>(commitPath(changeId), { method: 'PATCH', body, signal }),
   generatePullRequest: (branchId: string, signal: AbortSignal) => api.request<PullRequest>(pullRequestPath(branchId), { method: 'POST', signal }),

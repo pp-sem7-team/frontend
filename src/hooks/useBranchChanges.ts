@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { resources } from '../api/resources';
+import { ApiError } from '../api/client';
 import { analysisReadiness, loadChangePages, sameResult } from '../api/generation';
 import { useResource } from './useResource';
 import { useMutation } from './useGeneration';
@@ -18,6 +19,7 @@ export function useBranchChanges(branchId: string) {
   const [detailId, setDetailId] = useState<string | null>(null);
   const previousCommits = useRef(new Map<string, Commit | null>());
   const submission = useMutation('Ветка закрыта. Добавить изменение нельзя.');
+  const analysisRetry = useMutation('Состояние анализа изменилось.');
 
   const changes = history.data?.map(change => updates[change.id] ?? change) ?? [];
   const selected = selectedId ? updates[selectedId] ?? changes.find(change => change.id === selectedId) : null;
@@ -72,6 +74,19 @@ export function useBranchChanges(branchId: string) {
     });
   }
 
+  function retryAnalysis(change: Change) {
+    return analysisRetry.run(async signal => {
+      try {
+        return await resources.retryAnalysis(change.id, signal);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          return resources.change(change.id, signal);
+        }
+        throw error;
+      }
+    }, save);
+  }
+
   const readiness = submission.busy || history.loading
     ? 'Проверяем изменения ветки…'
     : history.error ? 'Загрузите историю, чтобы проверить анализ изменений.'
@@ -80,5 +95,6 @@ export function useBranchChanges(branchId: string) {
   return {
     history, changes, watched, selected, selectedId, select, detailLoading, receiveDetail, saveCommit,
     offset, setOffset, readiness, submit, submitting: submission.busy, submitError: submission.error,
+    retryAnalysis, retryingAnalysis: analysisRetry.busy, analysisRetryError: analysisRetry.error,
   };
 }

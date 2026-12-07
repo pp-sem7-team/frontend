@@ -24,8 +24,8 @@ export function WorkspacesPage() {
         description="Репозитории, контекст веток и работа с ИИ"
       />
 
-      <div className="px-8 py-9">
-        <div className="mb-8 flex items-start justify-between">
+      <div className="px-4 py-6 sm:px-8 sm:py-9">
+        <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-3xl font-bold">
               Рабочие области
