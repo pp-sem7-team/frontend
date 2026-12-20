@@ -16,7 +16,8 @@ export function sameResult(previous: Commit | PullRequest, current: Commit | Pul
     return previous.type === current.type && previous.scope === current.scope && previous.message === current.message;
   }
   return 'title' in previous && 'title' in current &&
-    previous.title === current.title && previous.description === current.description;
+    previous.title === current.title && previous.description === current.description &&
+    previous.warning?.code === current.warning?.code && previous.warning?.message === current.warning?.message;
 }
 
 export async function loadChangePages(
@@ -42,7 +43,7 @@ export async function loadChangePages(
 
 export function analysisReadiness(changes: Change[]) {
   if (!changes.length) return 'В ветке пока нет изменений.';
-  if (changes.some(change => change.analysis.status === 'failed')) return 'Анализ одного или нескольких изменений завершился ошибкой.';
-  if (changes.some(change => change.analysis.status !== 'done')) return 'Дождитесь завершения анализа всех изменений ветки.';
+  if (changes.some(change => change.analysis.status === 'pending')) return 'Дождитесь завершения анализа всех изменений ветки.';
+  if (!changes.some(change => change.analysis.status === 'done')) return 'Для генерации нужен хотя бы один успешный анализ.';
   return null;
 }

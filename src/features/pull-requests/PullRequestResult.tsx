@@ -35,6 +35,11 @@ export function PullRequestResult({ branchId, readiness }: { branchId: string; r
           <p className="text-sm text-text-secondary">Описание PR пока не создано</p>
         </div>
       )}
+      {result?.warning && (
+        <p role="status" className="mb-3 rounded-lg border border-border bg-background px-4 py-3 text-sm text-text-secondary">
+          {result.warning.message}
+        </p>
+      )}
       {pending && <p role="status" className="rounded-lg border border-border bg-background p-4 text-sm">Генерация описания PR…</p>}
       {result?.status === 'failed' && <p role="alert" className="text-sm text-danger">Не удалось сгенерировать описание PR.</p>}
 

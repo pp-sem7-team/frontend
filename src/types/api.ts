@@ -76,6 +76,11 @@ export interface Change {
   created_at: ISODateTime;
 }
 
+export interface PullRequestWarning {
+  code: string;
+  message: string;
+}
+
 export interface PullRequest {
   id: UUID;
   branch_id: UUID;
@@ -85,6 +90,7 @@ export interface PullRequest {
   status: GenerationStatus;
   created_at: ISODateTime;
   updated_at: ISODateTime;
+  warning: PullRequestWarning | null;
 }
 
 export interface TokenPair {

@@ -48,7 +48,7 @@ const queuedCommit: Commit = {
 };
 const readyPr: PullRequest = {
   ...dates, id: 'pr-a', branch_id: 'branch-a', status: 'done',
-  title: 'Новый заголовок', description: 'Описание с сервера', is_edited_by_user: false,
+  title: 'Новый заголовок', description: 'Описание с сервера', is_edited_by_user: false, warning: null,
 };
 const queuedPr: PullRequest = { ...readyPr, status: 'pending', title: null, description: null };
 
@@ -387,4 +387,192 @@ test('switching branches aborts in-flight change and PR polls and ignores late r
   });
   assert.match(container.textContent ?? '', /История пока пуста/);
   assert.doesNotMatch(container.textContent ?? '', /Новый заголовок|Изменение №1/);
+});
+
+for (const status of ['done', 'failed', 'pending'] as const) {
+  test(`deleting a ${status} change refreshes history, clears selection and stops polling`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let confirmed = false;
+    t.mock.method(window, 'confirm', () => confirmed);
+    const target = change(1, status);
+    let exists = true;
+    let deletes = 0;
+    let historyReads = 0;
+    let pollingSignal: AbortSignal | undefined;
+    let finishPoll: ((response: Response) => void) | undefined;
+    let finishDelete!: (response: Response) => void;
+    await mount(t, (path, options) => {
+      if (path === '/branches/branch-a') return branch('branch-a');
+      if (path.endsWith('/pull-request')) return failure(404, 'no PR');
+      if (path.includes('/changes?')) {
+        historyReads++;
+        return list(exists ? [target] : []);
+      }
+      assert.equal(path, '/changes/c1');
+      if (options.method === 'DELETE') {
+        deletes++;
+        return new Promise(resolve => { finishDelete = resolve; });
+      }
+      pollingSignal = options.signal!;
+      if (status === 'pending') return new Promise(resolve => { finishPoll = resolve; });
+      return json(target);
+    });
+    await click(historyButton(1));
+    const remove = button('Удалить изменение');
+    await click(remove);
+    assert.equal(deletes, 0);
+    confirmed = true;
+    await act(async () => { remove.click(); remove.click(); });
+    assert.equal(deletes, 1);
+    assert.equal(button('Удаляем…').disabled, true);
+    exists = false;
+    await act(async () => finishDelete(new Response(null, { status: 204 })));
+    assert.equal(historyReads, 2);
+    assert.equal(pollingSignal?.aborted, true);
+    await act(async () => {
+      finishPoll?.(json(target));
+      t.mock.timers.tick(7500);
+    });
+    assert.match(container.textContent ?? '', /История пока пуста/);
+    assert.doesNotMatch(container.textContent ?? '', /Удалить изменение|Изменение №1/);
+    assert.equal(button('Сгенерировать PR').disabled, true);
+  });
+}
+
+test('failed deletion keeps the selected change and deleting the last page returns to the previous page', async t => {
+  t.mock.method(window, 'confirm', () => true);
+  const items = Array.from({ length: 11 }, (_, i) => change(11 - i, i === 10 ? 'pending' : 'done'));
+  let deletes = 0;
+  await mount(t, (path, options) => {
+    if (path === '/branches/branch-a') return branch('branch-a');
+    if (path.endsWith('/pull-request')) return failure(404, 'no PR');
+    if (path.includes('/changes?')) {
+      const offset = Number(new URL(path, 'https://api.test').searchParams.get('offset'));
+      return list(items.slice(offset, offset + 10), offset, items.length);
+    }
+    assert.equal(path, '/changes/c1');
+    if (options.method !== 'DELETE') return json(items[10]);
+    if (++deletes === 1) return failure(503, 'Попробуйте ещё раз');
+    items.pop();
+    return new Response(null, { status: 204 });
+  });
+  assert.equal(button('Сгенерировать PR').disabled, true);
+  await click(button('Далее'));
+  await click(historyButton(1));
+  await click(button('Удалить изменение'));
+  assert.match(container.textContent ?? '', /Не удалось удалить изменение. Попробуйте ещё раз/);
+  assert.equal(historyButton(1).getAttribute('aria-pressed'), 'true');
+  await click(button('Удалить изменение'));
+  assert.equal(historyButton(11).getAttribute('aria-pressed'), 'false');
+  assert.equal(button('Сгенерировать PR').disabled, false);
+});
+
+test('failed diff editor validates bytes, preserves the draft on error and resumes polling after PATCH', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const original = change(1, 'failed');
+  let current = original;
+  let patches = 0;
+  const draft = '+исправленная строка\n';
+  await mount(t, (path, options) => {
+    if (path === '/branches/branch-a') return branch('branch-a');
+    if (path.endsWith('/pull-request')) return failure(404, 'no PR');
+    if (path.includes('/changes?')) return list([original, change(2)]);
+    if (path === '/changes/c2') return json(change(2));
+    assert.equal(path, '/changes/c1');
+    if (options.method !== 'PATCH') return json(current);
+    assert.deepEqual(JSON.parse(String(options.body)), { raw_diff: draft });
+    if (++patches === 1) return failure(503, 'Сохранение временно недоступно');
+    current = change(1, 'pending');
+    return json(current, 202);
+  });
+  await click(historyButton(2));
+  assert.doesNotMatch(container.textContent ?? '', /Исправить diff/);
+  await click(historyButton(1));
+  await click(button('Исправить diff'));
+  assert.match(container.textContent ?? '', /Сохранённый diff недоступен/);
+  await click(button('Отмена'));
+  assert.doesNotMatch(container.textContent ?? '', /Исправленный Git diff/);
+  await click(button('Исправить diff'));
+  const editor = container.querySelectorAll('textarea')[1]!;
+  const save = button('Сохранить и запустить анализ');
+  assert.equal(save.disabled, true);
+  await fill(editor, 'я'.repeat(6001));
+  assert.equal(save.disabled, true);
+  await fill(editor, draft);
+  await click(save);
+  assert.match(container.textContent ?? '', /Сохранение временно недоступно/);
+  assert.equal(editor.value, draft);
+  await click(save);
+  assert.match(container.textContent ?? '', /Анализ выполняется/);
+  assert.equal(button('Сгенерировать PR').disabled, true);
+  current = change(1);
+  await act(async () => t.mock.timers.tick(2500));
+  assert.match(container.textContent ?? '', /Анализ завершён/);
+  assert.equal(button('Сгенерировать PR').disabled, false);
+});
+
+const readinessCases = [
+  [[], false],
+  [['failed'], false],
+  [['pending'], false],
+  [['done'], true],
+  [['done', 'failed'], true],
+  [['done', 'pending'], false],
+  [['done', 'failed', 'pending'], false],
+] as const;
+
+for (const [statuses, allowed] of readinessCases) {
+  test(`PR eligibility for ${statuses.join(' + ') || 'empty history'}`, async t => {
+    const items = statuses.map((status, i) => change(i + 1, status));
+    await mount(t, path => {
+      if (path === '/branches/branch-a') return branch('branch-a');
+      if (path.endsWith('/pull-request')) return failure(404, 'no PR');
+      if (path.includes('/changes?')) return list(items);
+      const item = items.find(item => path === `/changes/${item.id}`);
+      assert.ok(item);
+      return json(item);
+    });
+    assert.equal(button('Сгенерировать PR').disabled, !allowed);
+  });
+}
+
+test('PR shows the warning from 202, updates it during GET polling, and hides it when null', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let reads = 0;
+  let finishPoll!: (response: Response) => void;
+  await mount(t, (path, options) => {
+    if (path === '/branches/branch-a') return branch('branch-a');
+    if (path.includes('/changes?')) return list([change(1), change(2, 'failed')]);
+    assert.ok(path.endsWith('/pull-request'));
+    if (options.method === 'POST') {
+      return json({ ...queuedPr, warning: { code: 'changes_skipped', message: 'Предупреждение из 202' } }, 202);
+    }
+    reads++;
+    if (reads === 1) return failure(404, 'no PR');
+    if (reads === 2) return new Promise(resolve => { finishPoll = resolve; });
+    return json(readyPr);
+  });
+  const pr = section('Pull Request');
+  await click(button('Сгенерировать PR', pr));
+  assert.match(pr.textContent ?? '', /Предупреждение из 202/);
+  await act(async () => finishPoll(json({ ...queuedPr, warning: { code: 'changes_skipped', message: 'Предупреждение из GET' } })));
+  assert.match(pr.textContent ?? '', /Предупреждение из GET/);
+  assert.doesNotMatch(pr.textContent ?? '', /Предупреждение из 202/);
+  await act(async () => t.mock.timers.tick(2500));
+  assert.doesNotMatch(pr.textContent ?? '', /Предупреждение/);
+  assert.match(pr.textContent ?? '', /Новый заголовок/);
+});
+
+test('PR warning loaded by GET is scoped to its branch', async t => {
+  await mount(t, path => {
+    if (path === '/branches/branch-a') return branch('branch-a');
+    if (path === '/branches/branch-b') return branch('branch-b');
+    if (path.includes('/changes?')) return list([]);
+    if (path.includes('branch-a')) return json({ ...readyPr, warning: { code: 'changes_skipped', message: 'Предупреждение ветки A' } });
+    return json({ ...readyPr, id: 'pr-b', branch_id: 'branch-b', warning: null });
+  });
+  assert.match(section('Pull Request').textContent ?? '', /Предупреждение ветки A/);
+  await click(container.querySelector<HTMLAnchorElement>('[href="/branches/branch-b"]')!);
+  assert.doesNotMatch(section('Pull Request').textContent ?? '', /Предупреждение ветки A/);
+  assert.match(section('Pull Request').textContent ?? '', /Новый заголовок/);
 });
