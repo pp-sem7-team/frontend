@@ -15,7 +15,7 @@ export function BranchCard({ branch }: BranchCardProps) {
       to={`/branches/${branch.id}`}
       className={[
         'group flex items-center justify-between gap-4',
-        'rounded-xl border border-border bg-surface px-5 py-4',
+        'rounded-xl border border-border bg-surface px-3 py-4',
         'transition-colors duration-150',
         'hover:border-border-strong hover:bg-surface-hover',
       ].join(' ')}
@@ -31,17 +31,17 @@ export function BranchCard({ branch }: BranchCardProps) {
           </h3>
 
           <p className="mt-1 text-xs text-text-muted">
-            Создана{' '}
+            Обновлена{' '}
             {new Intl.DateTimeFormat('ru-RU', {
               day: 'numeric',
               month: 'long',
               year: 'numeric',
-            }).format(new Date(branch.created_at))}
+            }).format(new Date(branch.updated_at))}
           </p>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-5">
+      <div className="flex shrink-0 items-center gap-2">
         <span
           className={[
             'rounded-full px-3 py-1 text-xs font-medium',

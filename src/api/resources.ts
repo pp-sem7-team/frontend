@@ -31,3 +31,16 @@ export const resources = {
     }
   },
 };
+
+export async function loadAll<T>(load: (offset: number) => Promise<PaginatedResponse<T>>, signal: AbortSignal) {
+  const result: T[] = [];
+  while (true) {
+    signal.throwIfAborted();
+    const page = await load(result.length);
+    if (page.offset !== result.length || (!page.items.length && result.length < page.total)) {
+      throw new Error('Список изменился. Обновите страницу.');
+    }
+    result.push(...page.items);
+    if (result.length >= page.total) return result;
+  }
+}

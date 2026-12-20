@@ -78,7 +78,11 @@ function branch(id: string) {
 const container = document.getElementById('root')!;
 
 async function mount(t: TestContext, handler: RequestHandler) {
-  respond = handler;
+  respond = (path, options) => {
+    if (path.startsWith('/workspaces?')) return json({ items: [{ id: 'workspace-a', name: 'Проект' }], offset: 0, total: 1 });
+    if (path.startsWith('/workspaces/workspace-a/branches?')) return list([]);
+    return handler(path, options);
+  };
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); });
   await act(async () => root.render(createElement(MemoryRouter, { initialEntries: ['/branches/branch-a'] },
@@ -181,7 +185,7 @@ test('history selection loads Change, survives pagination and adds a newly submi
   assert.match(section('Сообщение коммита').textContent ?? '', /пока не создано/);
   await click(button('Далее'));
   assert.equal(historyButton(1).getAttribute('aria-pressed'), 'false');
-  assert.match(container.textContent ?? '', /Изменение №11Анализ завершён/);
+  assert.doesNotMatch(section('История изменений').textContent ?? '', /Изменение №11/);
   await click(button('Назад'));
   assert.equal(historyButton(11).getAttribute('aria-pressed'), 'true');
   assert.deepEqual(detailRequests, ['/changes/c11']);
@@ -486,7 +490,7 @@ test('failed diff editor validates bytes, preserves the draft on error and resum
     return json(current, 202);
   });
   await click(historyButton(2));
-  assert.doesNotMatch(container.textContent ?? '', /Исправить diff/);
+  assert.doesNotMatch(historyButton(2).closest('article')!.textContent ?? '', /Исправить diff/);
   await click(historyButton(1));
   await click(button('Исправить diff'));
   assert.match(container.textContent ?? '', /Сохранённый diff недоступен/);

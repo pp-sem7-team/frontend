@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Clock3,
   GitCommitHorizontal,
@@ -6,22 +7,21 @@ import {
 } from 'lucide-react';
 
 import type { Change } from '../../types/api';
+import { AnalysisStatus } from '../changes/AnalysisStatus';
+import { CommitResult } from '../commits/CommitResult';
+import { FailedDiffEditor } from '../changes/FailedDiffEditor';
+import { Button } from '../../components/ui/Button';
+import { RequestState } from '../../components/ui/RequestState';
 
 interface ChangeHistoryProps {
   changes?: Change[];
   isLoading?: boolean;
   error?: string | null;
-  selectedChangeId?: string | null;
-  onSelectChange?: (changeId: string) => void;
+  controls?: ReturnType<typeof import('../../hooks/useBranchChanges').useBranchChanges>;
 }
 
-export function ChangeHistory({
-  changes = [],
-  isLoading = false,
-  error = null,
-  selectedChangeId,
-  onSelectChange,
-}: ChangeHistoryProps) {
+export function ChangeHistory({ changes = [], isLoading, error, controls }: ChangeHistoryProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
   return (
     <section className="rounded-xl border border-border bg-surface p-5">
       <div className="mb-5 flex items-center gap-3">
@@ -84,86 +84,59 @@ export function ChangeHistory({
 
       {!isLoading && !error && changes.length > 0 && (
         <div className="space-y-2">
-          {[...changes]
-            .sort(
-              (a, b) =>
-                b.sequence_number - a.sequence_number,
-            )
-            .map((change) => {
-              const isSelected =
-                selectedChangeId === change.id;
-
-              const isClickable = Boolean(onSelectChange);
-
-              const content = (
-                <>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <GitCommitHorizontal
-                        size={15}
-                        className="shrink-0 text-accent"
-                      />
-
-                      <span className="text-xs font-medium text-text-primary">
-                        Изменение №{change.sequence_number}
-                      </span>
-                    </div>
-
-                    <span className="shrink-0 text-[10px] text-text-muted">
-                      {new Intl.DateTimeFormat('ru-RU', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        year: 'numeric',
-                      }).format(new Date(change.created_at))}
-                    </span>
-                  </div>
-
-                  <p className="mt-2 truncate text-xs text-text-secondary">
-                    {change.commit?.status === 'done' &&
-                    change.commit.message
-                      ? change.commit.message
-                      : 'Сообщение коммита недоступно'}
-                  </p>
-
-                  <p className="mt-2 text-[11px] text-text-muted">
-                    Анализ: {
-                      change.analysis.status === 'done'
-                        ? 'готов'
-                        : change.analysis.status === 'pending'
-                          ? 'выполняется'
-                          : 'ошибка'
-                    }
-                  </p>
-                </>
-              );
-
-              const className = [
-                'w-full rounded-lg border p-3 text-left',
-                'transition-colors',
-                isSelected
-                  ? 'border-accent bg-accent-soft'
-                  : 'border-border bg-background',
-                isClickable
-                  ? 'cursor-pointer hover:border-border-strong'
-                  : '',
-              ].join(' ');
-
-              return isClickable ? (
-                <button
-                  key={change.id}
-                  type="button"
-                  onClick={() => onSelectChange?.(change.id)}
-                  aria-pressed={isSelected}
-                  className={className}
-                >
-                  {content}
-                </button>
-              ) : (
-                <div key={change.id} className={className}>
-                  {content}
+          {changes.map(change => {
+            const selected = controls?.selectedId === change.id;
+            const editing = editingId === change.id;
+            const failed = change.analysis.status === 'failed';
+            return (
+              <article key={change.id} className={`rounded-lg border p-3 ${selected ? 'border-accent' : 'border-border'} bg-background`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button type="button" aria-pressed={selected} disabled={!controls || controls.actionsBusy}
+                    onClick={() => controls?.select(change.id)}
+                    className="flex items-center gap-2 text-xs font-medium hover:text-accent">
+                    <GitCommitHorizontal size={15} className="text-accent" />
+                    Изменение №{change.sequence_number}
+                    <span className="sr-only">Анализ: {failed ? 'ошибка' : change.analysis.status === 'done' ? 'готов' : 'выполняется'}</span>
+                  </button>
+                  <time className="text-xs text-text-muted" dateTime={change.created_at}>
+                    {new Date(change.created_at).toLocaleDateString('ru-RU')}
+                  </time>
                 </div>
-              );
-            })}
+                <AnalysisStatus change={change} />
+                {controls && change.analysis.status === 'done' &&
+                  <CommitResult change={change} onSaved={controls.saveCommit} />}
+                {!controls && <p>{change.commit?.message ?? 'Сообщение коммита недоступно'}</p>}
+                {controls && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {failed && <>
+                      <Button size="sm" disabled={controls.actionsBusy || editing}
+                        onClick={() => void controls.retryAnalysis(change)}>
+                        Повторить анализ
+                      </Button>
+                      <Button size="sm" variant="secondary" disabled={controls.actionsBusy || editing}
+                        onClick={() => setEditingId(change.id)}>Исправить diff</Button>
+                    </>}
+                    <button type="button" className="ml-auto py-1 text-xs text-text-secondary hover:text-danger disabled:opacity-50"
+                      disabled={controls.actionsBusy} onClick={() => void controls.deleteChange(change)}>
+                      {controls.deleting && controls.actionId === change.id ? 'Удаляем…' : 'Удалить изменение'}
+                    </button>
+                  </div>
+                )}
+                {controls && failed && editing && (
+                  <FailedDiffEditor initialDiff={controls.submittedDiffs[change.id]} busy={controls.actionsBusy}
+                    saving={controls.replacing} error={controls.actionId === change.id ? controls.replaceError : null}
+                    onCancel={() => setEditingId(null)}
+                    onSave={async rawDiff => {
+                      if (await controls.replaceDiff(change, rawDiff)) setEditingId(null);
+                    }} />
+                )}
+                {controls?.actionId === change.id && <>
+                  <RequestState error={controls.analysisRetryError} />
+                  <RequestState error={controls.deleteError && `Не удалось удалить изменение. ${controls.deleteError}`} />
+                </>}
+              </article>
+            );
+          })}
         </div>
       )}
     </section>

@@ -12,7 +12,7 @@ export function AppHeader({
   actions,
 }: AppHeaderProps) {
   return (
-    <header className="flex min-h-[72px] items-center justify-between gap-6 border-b border-border px-6 py-4">
+    <header className="flex flex-wrap min-h-[72px] items-center justify-between gap-6 border-b border-border px-6 py-4">
       <div className="min-w-0">
         <h1 className="truncate text-lg font-medium text-text-primary">
           {title}
@@ -26,7 +26,7 @@ export function AppHeader({
       </div>
 
       {actions && (
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           {actions}
         </div>
       )}
