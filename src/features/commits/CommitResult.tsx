@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { GitCommitHorizontal } from 'lucide-react';
 import { resources } from '../../api/resources';
 import { Button } from '../../components/ui/Button';
 import { CopyButton } from '../../components/ui/CopyButton';
@@ -34,22 +33,15 @@ export function CommitResult({
   }
 
   return (
-    <section className="mt-4 min-w-0 rounded-xl border border-border bg-surface p-5">
-      <div className="mb-4 flex items-center gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
-          <GitCommitHorizontal size={19} />
-        </div>
-        <h3 className="text-sm font-semibold">Сообщение коммита</h3>
-      </div>
+    <section className="mt-3 min-w-0 border-t border-border pt-3">
+      <h3 className="mb-2 text-xs font-medium text-text-secondary">Сообщение коммита</h3>
       {!commit && <p className="text-sm text-text-muted">Сообщение коммита пока не создано.</p>}
       {commit?.status === 'pending' && <p role="status" className="text-sm">Генерация сообщения коммита…</p>}
       {commit?.status === 'failed' && <p role="alert" className="text-sm text-danger">Не удалось сгенерировать сообщение коммита.</p>}
       {commit?.status === 'done' && (
         <div className="space-y-2">
-          <p role="status" className="text-xs text-text-muted">Генерация завершена.</p>
-          <p className="wrap-anywhere text-xs text-text-secondary">Тип {commit.type ?? '—'} · Область {commit.scope || '—'}</p>
           {commitText ? (
-            <div className="flex items-start justify-between gap-2 rounded-lg border border-border bg-background p-3">
+            <div className="flex items-start justify-between gap-2 rounded-lg border border-border bg-surface p-2">
               <code className="min-w-0 whitespace-pre-wrap wrap-anywhere text-sm">{commitText}</code>
               <CopyButton key={commitText} text={commitText} label="Скопировать сообщение коммита" />
             </div>
@@ -61,8 +53,8 @@ export function CommitResult({
       {editing && commit?.status === 'done' ? (
         <CommitEditor commit={commit} busy={mutation.busy} onSave={save} onCancel={() => setEditing(false)} />
       ) : (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button size="sm" loading={mutation.busy} disabled={!canGenerate} onClick={() => void generate()}>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" variant="ghost" loading={mutation.busy} disabled={!canGenerate} onClick={() => void generate()}>
             {commit ? 'Сгенерировать заново' : 'Сгенерировать коммит'}
           </Button>
           {commit?.status === 'done' && (

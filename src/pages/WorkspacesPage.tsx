@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router';
 import { Plus } from 'lucide-react';
 
 import { AppLayout } from '../components/layout/AppLayout';
@@ -6,7 +7,7 @@ import { Button } from '../components/ui/Button';
 import { WorkspaceList } from '../features/workspaces/WorkspaceList';
 
 import { useCallback, useState } from 'react';
-import { resources } from '../api/resources';
+import { resources, loadAll } from '../api/resources';
 import { useResource } from '../hooks/useResource';
 import { CreateResourceForm } from '../components/ui/CreateResourceForm';
 import { Pagination } from '../components/ui/Pagination';
@@ -14,14 +15,26 @@ import { RequestState } from '../components/ui/RequestState';
 
 export function WorkspacesPage() {
   const [offset, setOffset] = useState(0);
-  const [creating, setCreating] = useState(false);
-  const load = useCallback((signal: AbortSignal) => resources.workspaces(offset, signal), [offset]);
+  const [params, setParams] = useSearchParams();
+  const creating = params.has('create');
+  const setCreating = (open: boolean) => setParams(open ? { create: '1' } : {});
+  const load = useCallback((signal: AbortSignal) =>
+    loadAll(offset => resources.workspaces(offset, signal), signal), []);
   const { data, loading, error, reload } = useResource(load);
   return (
-    <AppLayout workspaces={data?.items}>
+    <AppLayout workspaces={data ?? undefined}>
       <AppHeader
         title="Рабочие области"
         description="Репозитории, контекст веток и работа с ИИ"
+        actions={<div className="flex flex-wrap items-center gap-3">
+          <Button
+            leftIcon={<Plus size={16} />}
+            onClick={() => setCreating(true)}
+            disabled={creating}
+          >
+            Новая рабочая область
+          </Button>
+        </div>}
       />
 
       <div className="px-4 py-6 sm:px-8 sm:py-9">
@@ -35,14 +48,6 @@ export function WorkspacesPage() {
               Управляйте рабочими областями и контекстом разработки.
             </p>
           </div>
-
-          <Button
-            leftIcon={<Plus size={16} />}
-            onClick={() => setCreating(true)}
-            disabled={creating}
-          >
-            Новая рабочая область
-          </Button>
         </div>
 
         {creating && <CreateResourceForm label="Имя рабочей области" onClose={() => setCreating(false)} onCreate={async name => {
@@ -51,8 +56,10 @@ export function WorkspacesPage() {
         }} />}
         <RequestState loading={loading} error={error} retry={reload} />
         {!loading && !error && data && <>
-          <WorkspaceList workspaces={data.items} />
-          <Pagination offset={data.offset} count={data.items.length} total={data.total} onPage={setOffset} />
+          <WorkspaceList workspaces={data.slice(offset, offset + 10)} />
+          {!creating && <button className="mt-4 w-full rounded-xl border border-dashed border-border p-5 text-left text-sm hover:border-accent"
+            onClick={() => setCreating(true)}>＋ Новая рабочая область</button>}
+          <Pagination offset={offset} count={data.slice(offset, offset + 10).length} total={data.length} onPage={setOffset} />
         </>}
       </div>
     </AppLayout>

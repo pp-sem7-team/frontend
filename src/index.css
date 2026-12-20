@@ -13,7 +13,7 @@
   /* Текст */
   --color-text-primary: #f4f4f5;
   --color-text-secondary: #a1a1aa;
-  --color-text-muted: #71717f;
+  --color-text-muted: #90909f;
 
   /* Акцент */
   --color-accent: #8b5cf6;
@@ -56,7 +56,7 @@ body {
 button,
 input,
 textarea {
-  font: inherit;
+  font-family: inherit;
 }
 
 button {

@@ -35,7 +35,7 @@ export function WorkspaceCard({ workspace }: WorkspaceCardProps) {
         </h3>
 
         <p className="mt-1 text-xs text-text-muted">
-          Рабочая область
+          Обновлено {new Date(workspace.updated_at).toLocaleDateString('ru-RU')}
         </p>
       </div>
     </Link>

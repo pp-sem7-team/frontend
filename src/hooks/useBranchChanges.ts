@@ -19,6 +19,7 @@ export function useBranchChanges(branchId: string) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const previousCommits = useRef(new Map<string, Commit | null>());
+  const [actionId, setActionId] = useState<string | null>(null);
   const submission = useMutation('Ветка закрыта. Добавить изменение нельзя.');
   const analysisRetry = useMutation('Состояние анализа изменилось.');
   const diffReplacement = useMutation('Diff можно заменить только после неудачного анализа.');
@@ -84,6 +85,7 @@ export function useBranchChanges(branchId: string) {
 
   function retryAnalysis(change: Change) {
     if (actionsBusy || change.analysis.status !== 'failed') return Promise.resolve(false);
+    setActionId(change.id);
     return analysisRetry.run(async signal => {
       try {
         return await resources.retryAnalysis(change.id, signal);
@@ -98,6 +100,7 @@ export function useBranchChanges(branchId: string) {
 
   function replaceDiff(change: Change, rawDiff: string) {
     if (actionsBusy || change.analysis.status !== 'failed') return Promise.resolve(false);
+    setActionId(change.id);
     return diffReplacement.run(signal => resources.replaceDiff(change.id, rawDiff, signal), updated => {
       save(updated);
       setSubmittedDiffs(previous => ({ ...previous, [updated.id]: rawDiff }));
@@ -108,6 +111,7 @@ export function useBranchChanges(branchId: string) {
     if (actionsBusy || !window.confirm(`Удалить изменение №${change.sequence_number} вместе с анализом и коммитом?`)) {
       return Promise.resolve(false);
     }
+    setActionId(change.id);
     return deletion.run(signal => resources.deleteChange(change.id, signal), () => {
       setUpdates(previous => ({ ...previous, [change.id]: null }));
       setSubmittedDiffs(previous => {
@@ -134,7 +138,7 @@ export function useBranchChanges(branchId: string) {
     retryAnalysis, retryingAnalysis: analysisRetry.busy, analysisRetryError: analysisRetry.error,
     deleteChange, deleting: deletion.busy, deleteError: deletion.error,
     replaceDiff, replacing: diffReplacement.busy, replaceError: diffReplacement.error,
-    selectedDiff: selectedId ? submittedDiffs[selectedId] : undefined, actionsBusy,
+    submittedDiffs, actionId, actionsBusy,
   };
 }
 
