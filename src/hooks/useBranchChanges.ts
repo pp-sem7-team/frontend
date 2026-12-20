@@ -9,19 +9,26 @@ import type { Change, Commit } from '../types/api';
 export const historyPageSize = 10;
 
 export function useBranchChanges(branchId: string) {
-  const [offset, setOffset] = useState(0);
+  const [requestedOffset, setOffset] = useState(0);
   const load = useCallback((signal: AbortSignal) =>
     loadChangePages((page, requestSignal) => resources.changes(branchId, page, requestSignal), signal),
   [branchId]);
   const history = useResource(load);
-  const [updates, setUpdates] = useState<Record<string, Change>>({});
+  const [updates, setUpdates] = useState<Partial<Record<string, Change | null>>>({});
+  const [submittedDiffs, setSubmittedDiffs] = useState<Partial<Record<string, string>>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const previousCommits = useRef(new Map<string, Commit | null>());
   const submission = useMutation('Ветка закрыта. Добавить изменение нельзя.');
   const analysisRetry = useMutation('Состояние анализа изменилось.');
+  const diffReplacement = useMutation('Diff можно заменить только после неудачного анализа.');
+  const deletion = useMutation('Не удалось удалить изменение.');
+  const actionsBusy = deletion.busy || analysisRetry.busy || diffReplacement.busy;
 
-  const changes = history.data?.map(change => updates[change.id] ?? change) ?? [];
+  const changes = history.data?.filter(change => updates[change.id] !== null)
+    .map(change => updates[change.id] ?? change) ?? [];
+  const offset = Math.min(requestedOffset, lastPageOffset(changes.length));
+
   const selected = selectedId ? updates[selectedId] ?? changes.find(change => change.id === selectedId) : null;
   const candidates = selected && !changes.some(change => change.id === selected.id)
     ? [...changes, selected]
@@ -40,7 +47,7 @@ export function useBranchChanges(branchId: string) {
   }
 
   function save(change: Change) {
-    setUpdates(previous => ({ ...previous, [change.id]: change }));
+    setUpdates(previous => previous[change.id] === null ? previous : { ...previous, [change.id]: change });
   }
 
   function saveCommit(change: Change, commit: Commit) {
@@ -67,6 +74,7 @@ export function useBranchChanges(branchId: string) {
     if (!rawDiff.trim()) return false;
     return submission.run(signal => resources.submitDiff(branchId, rawDiff, signal), change => {
       save(change);
+      setSubmittedDiffs(previous => ({ ...previous, [change.id]: rawDiff }));
       setDetailId(null);
       setSelectedId(change.id);
       setOffset(0);
@@ -75,6 +83,7 @@ export function useBranchChanges(branchId: string) {
   }
 
   function retryAnalysis(change: Change) {
+    if (actionsBusy || change.analysis.status !== 'failed') return Promise.resolve(false);
     return analysisRetry.run(async signal => {
       try {
         return await resources.retryAnalysis(change.id, signal);
@@ -87,7 +96,34 @@ export function useBranchChanges(branchId: string) {
     }, save);
   }
 
-  const readiness = submission.busy || history.loading
+  function replaceDiff(change: Change, rawDiff: string) {
+    if (actionsBusy || change.analysis.status !== 'failed') return Promise.resolve(false);
+    return diffReplacement.run(signal => resources.replaceDiff(change.id, rawDiff, signal), updated => {
+      save(updated);
+      setSubmittedDiffs(previous => ({ ...previous, [updated.id]: rawDiff }));
+    });
+  }
+
+  function deleteChange(change: Change) {
+    if (actionsBusy || !window.confirm(`Удалить изменение №${change.sequence_number} вместе с анализом и коммитом?`)) {
+      return Promise.resolve(false);
+    }
+    return deletion.run(signal => resources.deleteChange(change.id, signal), () => {
+      setUpdates(previous => ({ ...previous, [change.id]: null }));
+      setSubmittedDiffs(previous => {
+        const next = { ...previous };
+        delete next[change.id];
+        return next;
+      });
+      previousCommits.current.delete(change.id);
+      setSelectedId(current => current === change.id ? null : current);
+      setDetailId(current => current === change.id ? null : current);
+      setOffset(current => Math.min(current, lastPageOffset(changes.filter(item => item.id !== change.id).length)));
+      history.reload();
+    });
+  }
+
+  const readiness = submission.busy || actionsBusy || history.loading
     ? 'Проверяем изменения ветки…'
     : history.error ? 'Загрузите историю, чтобы проверить анализ изменений.'
       : analysisReadiness(changes);
@@ -96,5 +132,12 @@ export function useBranchChanges(branchId: string) {
     history, changes, watched, selected, selectedId, select, detailLoading, receiveDetail, saveCommit,
     offset, setOffset, readiness, submit, submitting: submission.busy, submitError: submission.error,
     retryAnalysis, retryingAnalysis: analysisRetry.busy, analysisRetryError: analysisRetry.error,
+    deleteChange, deleting: deletion.busy, deleteError: deletion.error,
+    replaceDiff, replacing: diffReplacement.busy, replaceError: diffReplacement.error,
+    selectedDiff: selectedId ? submittedDiffs[selectedId] : undefined, actionsBusy,
   };
+}
+
+function lastPageOffset(total: number) {
+  return Math.max(0, Math.ceil(total / historyPageSize) - 1) * historyPageSize;
 }

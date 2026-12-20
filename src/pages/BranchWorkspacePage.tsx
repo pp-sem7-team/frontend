@@ -1,7 +1,7 @@
 import { Button } from '../components/ui/Button';
 import { AnalysisStatus } from '../features/changes/AnalysisStatus';
 import { Link, useParams } from 'react-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { resources } from '../api/resources';
 import { useResource } from '../hooks/useResource';
 import { historyPageSize, useBranchChanges } from '../hooks/useBranchChanges';
@@ -9,6 +9,7 @@ import { RequestState } from '../components/ui/RequestState';
 import { Pagination } from '../components/ui/Pagination';
 
 import { AppLayout } from '../components/layout/AppLayout';
+import { FailedDiffEditor } from '../features/changes/FailedDiffEditor';
 import { DiffInput } from '../features/changes/DiffInput';
 import { CommitResult } from '../features/commits/CommitResult';
 import { ChangeWatch } from '../features/history/ChangeWatch';
@@ -24,6 +25,7 @@ function BranchContent({ branchId }: { branchId: string }) {
   const branch = useResource(load);
   const currentBranch = branch.data;
   const changes = useBranchChanges(branchId);
+  const [editingDiffId, setEditingDiffId] = useState<string | null>(null);
   const page = changes.changes.slice(changes.offset, changes.offset + historyPageSize);
   return (
     <AppLayout>
@@ -79,26 +81,58 @@ function BranchContent({ branchId }: { branchId: string }) {
               {changes.watched.map(change => (
                 <ChangeWatch key={change.id} change={change} loadingDetail={change.id === changes.selectedId && changes.detailLoading} onDetail={changes.receiveDetail} />
               ))}
-              {changes.selected && !changes.detailLoading && (
-                <>
-                  <AnalysisStatus change={changes.selected} />
-                  {changes.selected.analysis.status === 'failed' && (
+              {changes.selected && (
+                <div className="mt-3 space-y-3">
+                  {!changes.detailLoading && <AnalysisStatus change={changes.selected} />}
+                  <div className="flex flex-wrap gap-2">
+                    {changes.selected.analysis.status === 'failed' && !changes.detailLoading && (
+                      <>
+                        <Button
+                          size="sm" disabled={changes.actionsBusy || editingDiffId === changes.selected.id}
+                          onClick={() => changes.selected && void changes.retryAnalysis(changes.selected)}
+                        >
+                          {changes.retryingAnalysis ? 'Запускаем анализ…' : 'Повторить анализ'}
+                        </Button>
+                        <Button
+                          size="sm" variant="secondary" disabled={changes.actionsBusy || editingDiffId === changes.selected.id}
+                          onClick={() => setEditingDiffId(changes.selectedId)}
+                        >
+                          Исправить diff
+                        </Button>
+                      </>
+                    )}
                     <Button
-                      disabled={changes.retryingAnalysis}
-                      onClick={() => changes.selected && void changes.retryAnalysis(changes.selected)}
+                      size="sm" variant="ghost" disabled={changes.actionsBusy}
+                      onClick={() => changes.selected && void changes.deleteChange(changes.selected)}
                     >
-                      {changes.retryingAnalysis ? 'Запускаем анализ…' : 'Повторить анализ'}
+                      {changes.deleting ? 'Удаляем…' : 'Удалить изменение'}
                     </Button>
+                  </div>
+                  {changes.selected.analysis.status === 'failed' && editingDiffId === changes.selected.id && (
+                    <FailedDiffEditor
+                      key={`diff-${changes.selected.id}`} initialDiff={changes.selectedDiff} busy={changes.actionsBusy}
+                      saving={changes.replacing} error={changes.replaceError}
+                      onCancel={() => setEditingDiffId(null)}
+                      onSave={async rawDiff => {
+                        if (changes.selected && await changes.replaceDiff(changes.selected, rawDiff)) {
+                          setEditingDiffId(current => current === changes.selectedId ? null : current);
+                        }
+                      }}
+                    />
                   )}
                   <RequestState error={changes.analysisRetryError} />
-                  <CommitResult key={changes.selected.id} change={changes.selected} onSaved={changes.saveCommit} />
-                </>
+                  <RequestState error={changes.deleteError && `Не удалось удалить изменение. ${changes.deleteError}`} />
+                  {!changes.detailLoading && <CommitResult key={changes.selected.id} change={changes.selected} onSaved={changes.saveCommit} />}
+                </div>
               )}
             </div>
 
             {/* Центральная колонка — история */}
             <div className="min-w-0">
-              <ChangeHistory changes={page} isLoading={changes.history.loading} error={changes.history.error} selectedChangeId={changes.selectedId} onSelectChange={changes.select} />
+              <ChangeHistory changes={page} isLoading={changes.history.loading} error={changes.history.error} selectedChangeId={changes.selectedId} onSelectChange={id => {
+                if (id !== changes.selectedId) setEditingDiffId(null);
+                changes.select(id);
+              }} />
               {changes.history.error && <Button variant="ghost" onClick={changes.history.reload}>Повторить загрузку истории</Button>}
               {changes.history.data && <Pagination offset={changes.offset} count={page.length} total={changes.changes.length} onPage={changes.setOffset} />}
             </div>
