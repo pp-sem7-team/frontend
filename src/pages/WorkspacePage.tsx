@@ -20,7 +20,7 @@ export function WorkspacePage() {
 const emptyBranches: import('../types/api').Branch[] = [];
 
 function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
-  const [offset, setOffset] = useState(0);
+  const [requestedOffset, setOffset] = useState(0);
   const [creating, setCreating] = useState(false);
   const loadWorkspace = useCallback((signal: AbortSignal) => resources.workspace(workspaceId, signal), [workspaceId]);
   const workspace = useResource(loadWorkspace);
@@ -29,6 +29,7 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
   const branches = useResource(load);
   const [showClosed, setShowClosed] = useState(() => sessionStorage.getItem('gitmind.closed') === 'true');
   const visible = branches.data?.filter(branch => showClosed || branch.status === 'active') ?? [];
+  const offset = Math.min(requestedOffset, Math.max(0, Math.ceil(visible.length / 10) - 1) * 10);
   const page = visible.slice(offset, offset + 10);
   const workspaceName = workspace.data?.name ?? 'Рабочая область';
   return (
@@ -77,7 +78,7 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
           <RequestState loading={branches.loading} error={branches.error} retry={branches.reload} />
           {!branches.loading && !branches.error && branches.data && <>
             {!visible.length && branches.data.length ? <p>Все ветки закрыты. Включите показ закрытых веток.</p> :
-              <BranchList branches={page} />}
+              <BranchList branches={page} onChanged={branches.reload} />}
             <Pagination offset={offset} count={page.length} total={visible.length} onPage={setOffset} />
           </>}
         </>}

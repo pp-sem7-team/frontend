@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { ArrowUpRight, GitBranch } from 'lucide-react';
+import { GitBranch } from 'lucide-react';
 
 import type { Branch } from '../../types/api';
 
@@ -14,8 +14,8 @@ export function BranchCard({ branch }: BranchCardProps) {
     <Link
       to={`/branches/${branch.id}`}
       className={[
-        'group flex items-center justify-between gap-4',
-        'rounded-xl border border-border bg-surface px-3 py-4',
+        'group flex items-center justify-between gap-2',
+        'rounded-xl border border-border bg-surface pl-3 pr-12 py-4',
         'transition-colors duration-150',
         'hover:border-border-strong hover:bg-surface-hover',
       ].join(' ')}
@@ -52,11 +52,6 @@ export function BranchCard({ branch }: BranchCardProps) {
         >
           {isActive ? 'Активна' : 'Закрыта'}
         </span>
-
-        <ArrowUpRight
-          size={17}
-          className="text-text-muted transition-colors group-hover:text-text-primary"
-        />
       </div>
     </Link>
   );

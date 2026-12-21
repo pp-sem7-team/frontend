@@ -25,14 +25,15 @@ function BranchContent({ branchId }: { branchId: string }) {
   const [view, setView] = useState('Рабочая область');
   const page = changes.changes.slice(changes.offset, changes.offset + historyPageSize);
   return (
-    <AppLayout activeWorkspaceId={currentBranch?.workspace_id}>
+    <AppLayout activeWorkspaceId={currentBranch?.workspace_id}>{workspace => (
       <div className="flex min-h-screen min-w-0 flex-col">
         {/* Верхняя панель */}
         <header className="border-b border-border">
           <div className="flex min-h-[64px] items-center justify-between gap-4 px-6">
             <div className="flex min-w-0 items-center gap-3">
-              <Link to={currentBranch ? `/workspaces/${currentBranch.workspace_id}` : '/workspaces'} className="text-sm text-text-secondary hover:underline">
-                Рабочая область
+              <Link to={currentBranch ? `/workspaces/${currentBranch.workspace_id}` : '/workspaces'}
+                title={workspace?.name} className="max-w-[45%] truncate text-sm text-text-secondary hover:underline">
+                {workspace?.name ?? 'Рабочая область'}
               </Link>
 
               <span className="text-text-muted">/</span>
@@ -100,6 +101,6 @@ function BranchContent({ branchId }: { branchId: string }) {
           </div>}
         </div>
       </div>
-    </AppLayout>
+    )}</AppLayout>
   );
 }

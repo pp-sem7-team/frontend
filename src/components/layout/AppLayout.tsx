@@ -7,7 +7,7 @@ import { useResource } from '../../hooks/useResource';
 
 interface AppLayoutProps {
   showClosed?: boolean;
-  children: ReactNode;
+  children: ReactNode | ((workspace?: Workspace) => ReactNode);
   workspaces?: Workspace[];
   branches?: Branch[];
   activeWorkspaceId?: string;
@@ -23,13 +23,15 @@ export function AppLayout({ children, showClosed, workspaces, branches, activeWo
     return loadAll(offset => resources.branches(activeWorkspaceId, offset, signal), signal);
   }, [activeWorkspaceId, branches]);
   const branchPage = useResource(loadBranches);
+  const workspaceList = workspaces ?? allWorkspaces.data ?? [];
+  const activeWorkspace = workspaceList.find(workspace => workspace.id === activeWorkspaceId);
   return (
     <div className="flex min-h-screen bg-background text-text-primary max-md:flex-col max-md:[&>aside]:h-auto max-md:[&>aside]:w-full">
-      <Sidebar showClosed={showClosed} workspaces={workspaces ?? allWorkspaces.data ?? []} branches={branches ?? branchPage.data ?? []}
+      <Sidebar showClosed={showClosed} workspaces={workspaceList} branches={branches ?? branchPage.data ?? []}
         activeWorkspaceId={activeWorkspaceId} />
 
       <main className="min-w-0 flex-1">
-        {children}
+        {typeof children === 'function' ? children(activeWorkspace) : children}
       </main>
     </div>
   );

@@ -1,13 +1,15 @@
+import { ResourceActions } from '../../components/ui/ResourceActions';
 import { GitBranch } from 'lucide-react';
 
 import type { Branch } from '../../types/api';
 import { BranchCard } from './BranchCard';
 
 interface BranchListProps {
+  onChanged: () => void;
   branches: Branch[];
 }
 
-export function BranchList({ branches }: BranchListProps) {
+export function BranchList({ branches, onChanged }: BranchListProps) {
   if (branches.length === 0) {
     return (
       <div className="flex min-h-[300px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-surface/40 px-6 text-center">
@@ -30,10 +32,10 @@ export function BranchList({ branches }: BranchListProps) {
   return (
     <div className="space-y-3">
       {branches.map((branch) => (
-        <BranchCard
-          key={branch.id}
-          branch={branch}
-        />
+        <div key={branch.id} className="relative min-w-0">
+          <BranchCard branch={branch} />
+          <ResourceActions resource={branch} onChanged={onChanged} />
+        </div>
       ))}
     </div>
   );
