@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { ArrowUpRight, FolderGit2 } from 'lucide-react';
+import { FolderGit2 } from 'lucide-react';
 
 import type { Workspace } from '../../types/api';
 
@@ -13,7 +13,7 @@ export function WorkspaceCard({ workspace }: WorkspaceCardProps) {
       to={`/workspaces/${workspace.id}`}
       className={[
         'group flex min-h-[160px] flex-col justify-between',
-        'rounded-xl border border-border bg-surface p-5',
+        'rounded-xl border border-border bg-surface p-5 pr-12',
         'transition-colors duration-150',
         'hover:border-border-strong hover:bg-surface-hover',
       ].join(' ')}
@@ -22,11 +22,6 @@ export function WorkspaceCard({ workspace }: WorkspaceCardProps) {
         <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-soft text-accent">
           <FolderGit2 size={20} />
         </div>
-
-        <ArrowUpRight
-          size={17}
-          className="text-text-muted transition-colors group-hover:text-text-primary"
-        />
       </div>
 
       <div>

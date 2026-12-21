@@ -14,13 +14,14 @@ import { Pagination } from '../components/ui/Pagination';
 import { RequestState } from '../components/ui/RequestState';
 
 export function WorkspacesPage() {
-  const [offset, setOffset] = useState(0);
+  const [requestedOffset, setOffset] = useState(0);
   const [params, setParams] = useSearchParams();
   const creating = params.has('create');
   const setCreating = (open: boolean) => setParams(open ? { create: '1' } : {});
   const load = useCallback((signal: AbortSignal) =>
     loadAll(offset => resources.workspaces(offset, signal), signal), []);
   const { data, loading, error, reload } = useResource(load);
+  const offset = Math.min(requestedOffset, Math.max(0, Math.ceil((data?.length ?? 0) / 10) - 1) * 10);
   return (
     <AppLayout workspaces={data ?? undefined}>
       <AppHeader
@@ -56,7 +57,7 @@ export function WorkspacesPage() {
         }} />}
         <RequestState loading={loading} error={error} retry={reload} />
         {!loading && !error && data && <>
-          <WorkspaceList workspaces={data.slice(offset, offset + 10)} />
+          <WorkspaceList onChanged={reload} workspaces={data.slice(offset, offset + 10)} />
           {!creating && <button className="mt-4 w-full rounded-xl border border-dashed border-border p-5 text-left text-sm hover:border-accent"
             onClick={() => setCreating(true)}>＋ Новая рабочая область</button>}
           <Pagination offset={offset} count={data.slice(offset, offset + 10).length} total={data.length} onPage={setOffset} />
